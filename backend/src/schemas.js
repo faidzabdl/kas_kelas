@@ -30,7 +30,7 @@ export const schemas = {
   anggotaImport: {
     body: z.object({
       daftar_nama: z.string().max(20000, 'Daftar terlalu panjang.')
-        .transform((s) => [...new Set(s.split(/\r?\n/).map(clean).filter(Boolean).map((n) => n.slice(0, 100)))])
+        .transform((s) => s.split(/\r?\n/).map(clean).filter(Boolean).map((n) => n.slice(0, 100)))
         .pipe(z.array(z.string()).min(1, 'Tidak ada nama yang valid.').max(200, 'Maksimal 200 nama sekali impor.')),
     }),
   },

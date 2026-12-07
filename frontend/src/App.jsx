@@ -127,7 +127,16 @@ export default function App() {
       {isAdmin ? (
         <>
           <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-300">Mode admin</span>
-          <Button variant="ghost" onClick={() => { logout(); notify('ok', 'Berhasil keluar.'); }}>Keluar</Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              if (logout()) {
+                notify('ok', 'Berhasil keluar.');
+              }
+            }}
+          >
+            Keluar
+          </Button>
         </>
       ) : (
         <>

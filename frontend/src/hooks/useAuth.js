@@ -19,9 +19,13 @@ export function useAuth() {
   }, []);
 
   const logout = useCallback(() => {
-    tokenStore.clear();
-    setIsAdmin(false);
-  }, []);
+  const yakin = window.confirm("Apakah Anda yakin ingin keluar?");
+  if (!yakin) return false;
+
+  tokenStore.clear();
+  setIsAdmin(false);
+  return true;
+}, []);
 
   return { isAdmin, login, logout };
 }
