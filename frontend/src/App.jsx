@@ -98,13 +98,84 @@ export default function App() {
     } catch (e) { notify('error', e.message); }
   };
 
-  const toggle = (it) =>
-    mutate(() => api.ubahStatus(periodeId, it.anggota_id, it.status === 'Sudah Bayar' ? 'Belum Bayar' : 'Sudah Bayar'),
-      it.status === 'Sudah Bayar' ? 'Pembayaran dibatalkan.' : `${it.nama} ditandai sudah bayar.`);
+  const applyToggle = (prev, anggotaId, status, tanggalBayar, delta) => {
+    if (!prev) return prev;
+    const sudah = Math.max(0, prev.ringkasan.sudah_bayar + delta);
+    return {
+      ...prev,
+      items: prev.items.map((x) => (x.anggota_id === anggotaId ? { ...x, status, tanggal_bayar: tanggalBayar } : x)),
+      ringkasan: {
+        ...prev.ringkasan,
+        sudah_bayar: sudah,
+        belum_bayar: Math.max(0, prev.ringkasan.total_anggota - sudah),
+        total_kas: sudah * prev.ringkasan.iuran,
+      },
+    };
+  };
 
-  const hapusSiswa = async (it) =>
-    window.confirm(`Hapus ${it.nama} dari kelas?`)
-      ? mutate(() => api.hapusAnggota(it.anggota_id), 'Siswa dihapus.') : false;
+  const toggle = async (it) => {
+    const nextStatus = it.status === 'Sudah Bayar' ? 'Belum Bayar' : 'Sudah Bayar';
+    const delta = nextStatus === 'Sudah Bayar' ? 1 : -1;
+    const todayWIB = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+
+    // Optimistic update: ubah tampilan & ringkasan langsung tanpa menunggu server + loadRekap.
+    setData((prev) => applyToggle(prev, it.anggota_id, nextStatus, nextStatus === 'Sudah Bayar' ? todayWIB : null, delta));
+    try {
+      const { data: updated } = await api.ubahStatus(periodeId, it.anggota_id, nextStatus);
+      setData((prev) => applyToggle(prev, it.anggota_id, updated.status, updated.tanggal_bayar, 0));
+      notify('ok', nextStatus === 'Sudah Bayar' ? `${it.nama} ditandai sudah bayar.` : 'Pembayaran dibatalkan.');
+      return true;
+    } catch (e) {
+      setData((prev) => applyToggle(prev, it.anggota_id, it.status, it.tanggal_bayar, -delta));
+      notify('error', e.message);
+      return false;
+    }
+  };
+
+  const editSiswa = async (id, nama) => {
+    try {
+      const { data: updated } = await api.ubahAnggota(id, nama);
+      setData((prev) =>
+        prev ? { ...prev, items: prev.items.map((x) => (x.anggota_id === id ? { ...x, nama: updated.nama } : x)) } : prev
+      );
+      notify('ok', 'Nama diperbarui.');
+      return true;
+    } catch (e) {
+      notify('error', e.message);
+      return false;
+    }
+  };
+
+  const hapusSiswa = async (it) => {
+    if (!window.confirm(`Hapus ${it.nama} dari kelas?`)) return false;
+    const prevSnapshot = data;
+    setData((prev) => {
+      if (!prev) return prev;
+      const total = Math.max(0, prev.ringkasan.total_anggota - 1);
+      const sudah = Math.max(0, prev.ringkasan.sudah_bayar - (it.status === 'Sudah Bayar' ? 1 : 0));
+      return {
+        ...prev,
+        items: prev.items.filter((x) => x.anggota_id !== it.anggota_id),
+        paging: { ...prev.paging, total: Math.max(0, prev.paging.total - 1) },
+        ringkasan: {
+          ...prev.ringkasan,
+          total_anggota: total,
+          sudah_bayar: sudah,
+          belum_bayar: Math.max(0, total - sudah),
+          total_kas: sudah * prev.ringkasan.iuran,
+        },
+      };
+    });
+    try {
+      await api.hapusAnggota(it.anggota_id);
+      notify('ok', 'Siswa dihapus.');
+      return true;
+    } catch (e) {
+      setData(prevSnapshot);
+      notify('error', e.message);
+      return false;
+    }
+  };
 
   return (
     <main className="mx-auto max-w-6xl space-y-5 p-4 md:p-8">
@@ -170,7 +241,7 @@ export default function App() {
       {periodeId && (
         <TableRekap items={data?.items ?? []} loading={loading} q={q} onSearch={setQ} periodeLabel={label} readOnly={!isAdmin}
           onToggle={toggle}
-          onEdit={(id, nama) => mutate(() => api.ubahAnggota(id, nama), 'Nama diperbarui.')}
+          onEdit={editSiswa}
           onDelete={hapusSiswa} />
       )}
       {ready && !periodeId && !error && (

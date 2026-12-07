@@ -2,7 +2,7 @@ import { supabase } from '../lib/supabase.js';
 import { AppError, unwrap } from '../lib/http.js';
 import { kunci } from '../lib/nama.js';
 
-// Ambil semua nama yang sudah ada (jumlah siswa kelas kecil, jadi aman & cepat).
+
 async function semuaNama() {
   const { data } = unwrap(await supabase.from('anggota').select('id, nama').limit(5000));
   return data;
@@ -32,7 +32,7 @@ export async function importMassal(req, res) {
     terlihat.add(k);
   }
 
-  // Satu saja bermasalah -> batalkan semuanya, tidak ada yang ditambahkan.
+ 
   if (sudahAda.length || dobelDiDaftar.length) {
     const tampil = (arr) => (arr.length > 10 ? `${arr.slice(0, 10).join(', ')}, dan ${arr.length - 10} lainnya` : arr.join(', '));
     const bagian = [];
