@@ -18,6 +18,7 @@ app.use(helmet());
 app.use(cors({
   origin: (origin, cb) => cb(null, !origin || allowed.includes(origin)),
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  maxAge: 86400,
 }));
 app.use(express.json({ limit: '50kb' }));
 app.use('/api', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false,

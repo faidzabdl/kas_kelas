@@ -33,34 +33,25 @@ export async function rekap(req, res) {
   const { q, page, limit } = req.valid.query;
   const from = (page - 1) * limit;
 
-  const { data: periode } = unwrap(
-    await supabase.from('periode_minggu').select('id').eq('id', id).maybeSingle()
-  );
-  if (!periode) throw new AppError(404, 'Periode tidak ditemukan.');
-
   let siswaQuery = supabase.from('anggota').select('id, nama', { count: 'exact' })
     .order('nama', { ascending: true }).range(from, from + limit - 1);
   if (q) siswaQuery = siswaQuery.ilike('nama', `%${q}%`);
 
-  // Query kecil berjalan paralel; hanya kolom yang dibutuhkan.
-  const [siswa, totalAnggota, sudah] = await Promise.all([
+  // Jalankan semua query sekaligus (1 round-trip ke Supabase) agar loading awal jauh lebih cepat.
+  const [periodeRes, siswa, totalAnggota, rekapRes] = await Promise.all([
+    supabase.from('periode_minggu').select('id').eq('id', id).maybeSingle(),
     siswaQuery,
     supabase.from('anggota').select('id', { count: 'exact', head: true }),
-    supabase.from('rekap_mingguan').select('id', { count: 'exact', head: true })
-      .eq('periode_id', id).eq('status', 'Sudah Bayar'),
+    supabase.from('rekap_mingguan').select('anggota_id, status, tanggal_bayar').eq('periode_id', id).limit(5000),
   ]);
+  const { data: periode } = unwrap(periodeRes);
+  if (!periode) throw new AppError(404, 'Periode tidak ditemukan.');
+
   const { data: daftarSiswa, count: totalHasil } = unwrap(siswa);
   const total = unwrap(totalAnggota).count ?? 0;
-  const sudahBayar = unwrap(sudah).count ?? 0;
-
-  let rekapMap = new Map();
-  if (daftarSiswa.length) {
-    const { data } = unwrap(
-      await supabase.from('rekap_mingguan').select('anggota_id, status, tanggal_bayar')
-        .eq('periode_id', id).in('anggota_id', daftarSiswa.map((s) => s.id))
-    );
-    rekapMap = new Map(data.map((r) => [r.anggota_id, r]));
-  }
+  const rekapRows = unwrap(rekapRes).data ?? [];
+  const rekapMap = new Map(rekapRows.map((r) => [r.anggota_id, r]));
+  const sudahBayar = rekapRows.filter((r) => r.status === 'Sudah Bayar').length;
 
   res.json({
     items: daftarSiswa.map((s) => ({
